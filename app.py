@@ -56,15 +56,11 @@ def default_zone(width, height):
     return np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]])
 
 
-def main():
-    args = parse_args()
-    info = sv.VideoInfo.from_video_path(args.source)
-    if args.zone:
-        polygon = np.array([[int(v) for v in pt.split(",")] for pt in args.zone])
-    else:
-        polygon = default_zone(*info.resolution_wh)
+def process_video(source, target, detect, zone_points=None, conf=0.4):
+    """Annotate ``source`` into ``target`` and return {person_id: seconds_in_zone}."""
+    info = sv.VideoInfo.from_video_path(source)
+    polygon = default_zone(*info.resolution_wh) if zone_points is None else np.array(zone_points)
 
-    detect = load_detector(args.backend, args.model)
     tracker = ByteTrackTracker(frame_rate=info.fps)
     zone = sv.PolygonZone(polygon=polygon)
     dwell = DwellTimeTracker(fps=info.fps)
@@ -73,9 +69,9 @@ def main():
     label = sv.LabelAnnotator()
     zone_ann = sv.PolygonZoneAnnotator(zone=zone, color=sv.Color.RED)
 
-    with sv.VideoSink(args.target, info) as sink:
-        for frame in sv.get_video_frames_generator(args.source):
-            dets = detect(frame, args.conf)
+    with sv.VideoSink(target, info) as sink:
+        for frame in sv.get_video_frames_generator(source):
+            dets = detect(frame, conf)
             dets = dets[dets.class_id == 0]  # COCO "person"
             dets = tracker.update(dets)
             dets = dets[dets.tracker_id >= 0]  # drop not-yet-confirmed tracks
@@ -89,8 +85,16 @@ def main():
             frame = zone_ann.annotate(frame)
             sink.write_frame(frame)
 
+    return dwell.summary()
+
+
+def main():
+    args = parse_args()
+    zone_points = [[int(v) for v in pt.split(",")] for pt in args.zone] if args.zone else None
+    detect = load_detector(args.backend, args.model)
+    summary = process_video(args.source, args.target, detect, zone_points, args.conf)
     print(f"Saved {args.target}")
-    print("Seconds in zone per person:", dwell.summary())
+    print("Seconds in zone per person:", summary)
 
 
 if __name__ == "__main__":

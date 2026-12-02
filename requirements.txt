@@ -3,6 +3,10 @@ trackers
 ultralytics
 opencv-python
 numpy
+fastapi
+uvicorn
+python-multipart
+httpx
 pytest
 # Optional, only for --backend roboflow (needs a free Roboflow API key):
 # inference
